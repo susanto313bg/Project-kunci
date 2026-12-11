@@ -187,6 +187,13 @@
                 break-inside: avoid !important;
                 page-break-inside: avoid !important;
             }
+            #printArea tbody tr.team-print-row td {
+                height: 12mm !important;
+                padding: 6px 3px !important;
+                font-size: 10px !important;
+                line-height: 1.2 !important;
+                vertical-align: middle !important;
+            }
 
             .col-no { width: 4% !important; text-align: center !important; }
             .col-team { width: 7% !important; text-align: center !important; }
@@ -1043,6 +1050,9 @@
                         </button>
                         <button onclick="renderBatchBarcodePrintHtml()" class="text-left bg-teal-50 hover:bg-teal-100 text-teal-950 font-bold py-2 px-2.5 rounded text-[11px] border border-teal-200 transition">
                             📦 3. Cetak Per Cluster
+                        </button>
+                        <button onclick="renderRackRplBarcodePrintHtml()" class="text-left bg-amber-50 hover:bg-amber-100 text-amber-950 font-bold py-2 px-2.5 rounded text-[11px] border border-amber-200 transition">
+                            🗝️ 4. Cetak Rak Kunci RPL
                         </button>
                     </div>
                 </div>
@@ -2494,6 +2504,226 @@
                         <div class="barcode-grid-print">
                             ${labelsHtml}
                         </div>
+                    </body>
+                </html>
+            `);
+            printWindow.document.close();
+        }
+
+        /* --- MODUL 4: CETAK BARCODE RPL BERDASARKAN RAK --- */
+        function normalizeRackValueForBarcode(value) {
+            return String(value || "").trim().toUpperCase().replace(/^RAK[\s_-]*/, "").replace(/\s+/g, "");
+        }
+
+        function getRackRplBarcodeData(rackValue) {
+            const selectedRack = normalizeRackValueForBarcode(rackValue);
+            const allItems = Object.keys(masterDatabase).map(tid => ({
+                tid: tid,
+                item: masterDatabase[tid] || {}
+            })).filter(entry => normalizeRackValueForBarcode(entry.item.rak) === selectedRack);
+
+            allItems.sort((a, b) => {
+                const rowCompare = String(a.item.baris || "").localeCompare(String(b.item.baris || ""), undefined, { numeric: true, sensitivity: "base" });
+                if (rowCompare !== 0) return rowCompare;
+                return String(a.item.kolom || "").localeCompare(String(b.item.kolom || ""), undefined, { numeric: true, sensitivity: "base" });
+            });
+
+            return {
+                allItems,
+                printableItems: allItems.filter(entry => String(entry.item.rpl || "").trim() !== "")
+            };
+        }
+
+        function escapeRackBarcodeHtml(value) {
+            return String(value == null ? "" : value).replace(/[&<>"']/g, character => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;"
+            })[character]);
+        }
+
+        function renderRackRplBarcodePrintHtml() {
+            const content = document.getElementById("contentArea");
+            let rackOptionsHtml = "";
+            for (let rackNumber = 1; rackNumber <= 7; rackNumber++) {
+                const rack = `A${rackNumber}`;
+                rackOptionsHtml += `<option value="${rack}">RAK ${rack}</option>`;
+            }
+
+            content.innerHTML = `
+                <div class="flex justify-between items-center mb-5 pb-3 border-b border-slate-200">
+                    <div>
+                        <span class="font-extrabold text-slate-800 text-base">🗝️ 4. CETAK RAK KUNCI RPL</span>
+                        <p class="text-xs text-slate-500">Cetak barcode RPL dari master data berdasarkan rak A1 sampai A7, mengikuti data pada Menu Cek Kunci.</p>
+                    </div>
+                    <button onclick="renderMasterDataHtml()" class="bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold px-3 py-1.5 rounded shadow">⬅ Kembali</button>
+                </div>
+
+                <div class="bg-white border border-slate-300 rounded-xl p-5 shadow-md space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                        <div>
+                            <label for="rackRplBarcodeRackSelect" class="block text-xs font-bold text-slate-700 mb-1">Pilih Rak Kunci RPL:</label>
+                            <select id="rackRplBarcodeRackSelect" onchange="renderRackRplBarcodeItems()" class="w-full border border-slate-300 rounded-lg p-2.5 text-xs font-bold bg-slate-50 text-indigo-900 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                ${rackOptionsHtml}
+                            </select>
+                        </div>
+                        <div>
+                            <label for="rackRplBarcodeSize" class="block text-xs font-bold text-slate-700 mb-1">Ukuran Label Barcode:</label>
+                            <select id="rackRplBarcodeSize" class="w-full border border-slate-300 rounded-lg p-2.5 text-xs font-bold bg-slate-50 text-slate-900 focus:outline-none">
+                                <option value="4x1.7" selected>RPL — 4 cm × 1,7 cm (Default)</option>
+                                <option value="4.5x1.7">FLM — 4,5 cm × 1,7 cm</option>
+                                <option value="3.5x1.5">Faskia — 3,5 cm × 1,5 cm</option>
+                            </select>
+                        </div>
+                        <button onclick="printRackRplBarcodes()" class="bg-gradient-to-r from-amber-600 to-orange-700 hover:from-amber-700 text-white font-black text-xs py-2.5 px-4 rounded-lg shadow transition flex items-center justify-center gap-2">
+                            🖨️ CETAK BARCODE RPL RAK TERPILIH
+                        </button>
+                    </div>
+
+                    <div class="flex flex-wrap justify-between items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                        <span class="text-xs font-bold text-amber-950">Data diambil langsung dari master pada Menu Cek Kunci.</span>
+                        <span id="rackRplBarcodeCount" class="text-[11px] font-extrabold text-emerald-900 bg-emerald-100 border border-emerald-300 px-3 py-1 rounded-full">Memuat data...</span>
+                    </div>
+
+                    <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                        <table class="w-full border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-slate-200 text-slate-800 font-extrabold">
+                                    <th class="border border-slate-300 p-2 text-center w-12">NO</th>
+                                    <th class="border border-slate-300 p-2 text-center">TID</th>
+                                    <th class="border border-slate-300 p-2 text-left">LOKASI ATM</th>
+                                    <th class="border border-slate-300 p-2 text-center">BARCODE RPL</th>
+                                    <th class="border border-slate-300 p-2 text-center">RAK</th>
+                                    <th class="border border-slate-300 p-2 text-center">BARIS</th>
+                                    <th class="border border-slate-300 p-2 text-center">KOLOM</th>
+                                </tr>
+                            </thead>
+                            <tbody id="rackRplBarcodeTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+
+            renderRackRplBarcodeItems();
+        }
+
+        function renderRackRplBarcodeItems() {
+            const rackSelect = document.getElementById("rackRplBarcodeRackSelect");
+            const tbody = document.getElementById("rackRplBarcodeTableBody");
+            const countBadge = document.getElementById("rackRplBarcodeCount");
+            if (!rackSelect || !tbody || !countBadge) return;
+
+            const selectedRack = rackSelect.value;
+            const { allItems, printableItems } = getRackRplBarcodeData(selectedRack);
+            const missingBarcodeCount = allItems.length - printableItems.length;
+            countBadge.innerText = `Siap cetak: ${printableItems.length} barcode RPL · Tanpa barcode: ${missingBarcodeCount}`;
+
+            if (printableItems.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="border border-slate-300 p-5 text-center text-slate-500 italic">Tidak ada barcode RPL pada RAK ${escapeRackBarcodeHtml(selectedRack)}.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = printableItems.map((entry, index) => `
+                <tr class="${index % 2 === 0 ? "bg-white" : "bg-slate-50"}">
+                    <td class="border border-slate-300 p-2 text-center">${index + 1}</td>
+                    <td class="border border-slate-300 p-2 text-center font-bold text-blue-900">${escapeRackBarcodeHtml(entry.tid)}</td>
+                    <td class="border border-slate-300 p-2">${escapeRackBarcodeHtml(entry.item.lokasi || "-")}</td>
+                    <td class="border border-slate-300 p-2 text-center font-mono font-bold">${escapeRackBarcodeHtml(String(entry.item.rpl).trim())}</td>
+                    <td class="border border-slate-300 p-2 text-center">${escapeRackBarcodeHtml(entry.item.rak || "-")}</td>
+                    <td class="border border-slate-300 p-2 text-center">${escapeRackBarcodeHtml(entry.item.baris || "-")}</td>
+                    <td class="border border-slate-300 p-2 text-center">${escapeRackBarcodeHtml(entry.item.kolom || "-")}</td>
+                </tr>
+            `).join("");
+        }
+
+        function printRackRplBarcodes() {
+            const rackSelect = document.getElementById("rackRplBarcodeRackSelect");
+            const sizeSelect = document.getElementById("rackRplBarcodeSize");
+            if (!rackSelect || !sizeSelect) return;
+
+            const rack = rackSelect.value;
+            const { printableItems } = getRackRplBarcodeData(rack);
+            if (printableItems.length === 0) {
+                alert(`Tidak ada barcode RPL yang dapat dicetak untuk RAK ${rack}.`);
+                return;
+            }
+
+            const size = getBarcodePrintSize("rackRplBarcodeSize");
+            let labelsHtml = "";
+            printableItems.forEach(entry => {
+                const barcodeValue = String(entry.item.rpl).trim().toUpperCase();
+                const tempSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                try {
+                    JsBarcode(tempSvg, barcodeValue, {
+                        format: "CODE128",
+                        displayValue: false,
+                        height: 28,
+                        width: 1.0,
+                        margin: 0
+                    });
+                } catch (error) {
+                    console.error(`Gagal membuat barcode ${barcodeValue}:`, error);
+                }
+
+                labelsHtml += `
+                    <div class="barcode-label-box">
+                        ${tempSvg.outerHTML}
+                        <div class="barcode-label-text">${escapeRackBarcodeHtml(barcodeValue)}</div>
+                    </div>
+                `;
+            });
+
+            const printWindow = window.open("", "", "width=900,height=600");
+            if (!printWindow) {
+                alert("Jendela cetak diblokir browser. Izinkan pop-up untuk halaman ini, lalu coba lagi.");
+                return;
+            }
+
+            printWindow.document.write(`
+                <html>
+                    <head>
+                        <meta charset="UTF-8">
+                        <title>Cetak Barcode RPL RAK ${escapeRackBarcodeHtml(rack)}</title>
+                        <style>
+                            @page { size: A4 portrait; margin: 5mm; }
+                            body { margin: 0; padding: 0; background: white; font-family: sans-serif; }
+                            .barcode-grid-print {
+                                display: grid;
+                                grid-template-columns: repeat(${size.columns}, ${size.width}cm);
+                                gap: 4mm;
+                                justify-content: center;
+                                padding-top: 5mm;
+                            }
+                            .barcode-label-box {
+                                width: ${size.width}cm;
+                                height: ${size.height}cm;
+                                border: 1px solid #000;
+                                outline: 1px solid #000;
+                                outline-offset: -3px;
+                                padding: 2px;
+                                box-sizing: border-box;
+                                display: flex;
+                                flex-direction: column;
+                                align-items: center;
+                                justify-content: center;
+                                overflow: hidden;
+                                page-break-inside: avoid;
+                            }
+                            .barcode-label-box svg { max-width: 100% !important; height: 30px !important; }
+                            .barcode-label-text {
+                                font-family: 'Times New Roman', Times, serif;
+                                font-weight: bold;
+                                font-size: 11px;
+                                color: #000;
+                                letter-spacing: 0.5px;
+                                margin-top: -2px;
+                            }
+                        </style>
+                    </head>
+                    <body onload="window.print(); window.close();">
+                        <div class="barcode-grid-print">${labelsHtml}</div>
                     </body>
                 </html>
             `);
@@ -4174,6 +4404,7 @@
             let item = previewPayload[currentSlideIndex];
             
             let sortedRows = sortLocationData(item.data, selectedSortOrder);
+            let rowPrintClass = item.team_name === "ALL MASTER DATA" ? "" : "team-print-row";
 
             let rowsHtml = "";
             sortedRows.forEach((row, rIdx) => {
@@ -4189,7 +4420,7 @@
                 }
 
                 rowsHtml += `
-                    <tr class="${rIdx % 2 === 0 ? 'bg-slate-50' : 'bg-white'} hover:bg-amber-50 text-xs">
+                    <tr class="${rIdx % 2 === 0 ? 'bg-slate-50' : 'bg-white'} hover:bg-amber-50 text-xs ${rowPrintClass}">
                         <td class="border border-black p-2 col-no text-slate-900 font-normal">${rIdx + 1}</td>
                         <td class="border border-black p-2 ${cellClass}">${row.tid}</td>
                         <td class="border border-black p-2 col-lokasi text-slate-950 ${lokasiClass}">${row.lokasi}</td>
@@ -4365,6 +4596,7 @@
 
             previewPayload.forEach((item, pIdx) => {
                 let sortedRows = sortLocationData(item.data, selectedSortOrder);
+                let rowPrintClass = item.team_name === "ALL MASTER DATA" ? "" : "team-print-row";
                 let rowsHtml = "";
 
                 sortedRows.forEach((row, rIdx) => {
@@ -4372,7 +4604,7 @@
                     let lokasiClass = row.isDuplicate ? "text-sky-950 bg-sky-100 col-lokasi font-normal" : (row.isNotFound ? "text-red-800 italic bg-rose-50 col-lokasi font-normal" : "col-lokasi font-normal");
 
                     rowsHtml += `
-                        <tr class="${rIdx % 2 === 0 ? 'bg-slate-50' : 'bg-white'} text-xs">
+                        <tr class="${rIdx % 2 === 0 ? 'bg-slate-50' : 'bg-white'} text-xs ${rowPrintClass}">
                             <td class="border border-black p-2 col-no text-slate-900 font-normal">${rIdx + 1}</td>
                             <td class="border border-black p-2 ${cellClass}">${row.tid}</td>
                             <td class="border border-black p-2 col-lokasi text-slate-950 ${lokasiClass}">${row.lokasi}</td>
